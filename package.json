@@ -1,0 +1,32 @@
+{
+  "name": "targa-unmask",
+  "version": "0.1.0",
+  "description": "Undo the text tricks that hide words from spam filters: zero-width characters, spaced-out letters, fullwidth and emoji letters, mixed alphabets, leetspeak. Zero dependencies.",
+  "keywords": ["spam", "anti-spam", "spam-filter", "obfuscation", "zero-width", "homoglyph", "leetspeak", "unicode", "normalization", "moderation", "telegram", "grammy", "telegraf", "profanity-filter"],
+  "homepage": "https://targa.dev/developers",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/targaxyz/targa-unmask-js.git"
+  },
+  "bugs": "https://github.com/targaxyz/targa-unmask-js/issues",
+  "license": "MIT",
+  "author": "Targa (https://targa.dev)",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    }
+  },
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "files": ["src", "LICENSE-UNICODE", "llms.txt"],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test",
+    "build:data": "node scripts/build-data.mjs"
+  }
+}
