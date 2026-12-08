@@ -1,6 +1,6 @@
 # targa-unmask (JavaScript / TypeScript)
 
-> JavaScript library that undoes the text tricks spammers use to slip past keyword filters: zero-width and invisible characters, spaced-out letters ("f r e e"), fullwidth, bold, circled and emoji letters ("ｆｒｅｅ", "🅵🆁🅴🅴"), look-alike letters from other alphabets inside a word ("frее" with Cyrillic е), and leetspeak ("fr33"). ES modules, TypeScript types, zero dependencies, MIT. Node.js 18+, Deno, Bun, browsers. Install: `npm install targaxyz/targa-unmask-js`. Import: `import { contains, tricks, unmask } from "targa-unmask"`. Same behaviour as the Python package targa-unmask.
+> JavaScript library that undoes the text tricks spammers use to slip past keyword filters: zero-width and invisible characters, spaced-out letters ("f r e e"), fullwidth, bold, circled and emoji letters ("ｆｒｅｅ", "🅵🆁🅴🅴"), look-alike letters from other alphabets inside a word ("frее" with Cyrillic е), and leetspeak ("fr33"). ES modules, TypeScript types, zero dependencies, MIT. Node.js 18+, Deno, Bun, browsers. Install: `npm install targa-unmask`. Import: `import { contains, tricks, unmask } from "targa-unmask"`. Same behaviour as the Python package targa-unmask.
 
 ## When to use it
 

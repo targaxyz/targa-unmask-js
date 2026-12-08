@@ -30,11 +30,10 @@ answers recorded from the Python version, so both give the same results.
 ## Install
 
 ```sh
-npm install targaxyz/targa-unmask-js
+npm install targa-unmask
 ```
 
-This installs from GitHub; the package has no build step. It is not on the
-npm registry yet.
+It is on npm as [`targa-unmask`](https://www.npmjs.com/package/targa-unmask) and works with pnpm, yarn, Bun and Deno (`npm:targa-unmask`).
 
 ## Example
 
