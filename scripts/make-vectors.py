@@ -24,6 +24,7 @@ BASE = [
     "pay 100 now!", "Made in 🇺🇸", "👨‍👩‍👧", "❤️", "1️⃣", "", "   ", "hello_world", "a_b_c_d",
     "U.S.A.", "x-ray", "e-mail me", "f*ck", "$100", "user@example.com", "fr€€ m0ney", "b1tc0in", "fr33dom",
     "Telegram Телеграм", "пpивет", "frее", "Ꭺirdrop", "ɡɑme", "ᴄʟɪᴄᴋ ʜᴇʀᴇ", "z̶a̶l̶g̶o̶", "f̴͓r̸e̶͎͝e",
+    "\u0301free", "\u0336spam", "\u200b\u0301free", "\u20dd", "\u0301\u0302\u0303x",
 ]
 STYLES = {
     "fullwidth": lambda c: chr(ord(c) - 0x21 + 0xFF01) if "!" <= c <= "~" else c,
