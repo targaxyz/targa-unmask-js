@@ -3,7 +3,7 @@
 
 The JavaScript tests replay every entry, so the two ports cannot drift apart.
 
-    pip install git+https://github.com/targaxyz/targa-unmask
+    pip install git+https://github.com/targaxyz/targa-unmask-py
     python scripts/make-vectors.py
 """
 

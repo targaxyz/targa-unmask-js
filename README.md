@@ -24,7 +24,7 @@ words in it, and tells you which tricks a message used:
 
 Zero dependencies, ES modules, TypeScript types included. Node.js 18+, Deno,
 Bun and browsers. The JavaScript port of the Python package
-[`targa-unmask`](https://github.com/targaxyz/targa-unmask); the tests replay
+[`targa-unmask`](https://github.com/targaxyz/targa-unmask-py); the tests replay
 answers recorded from the Python version, so both give the same results.
 
 ## Install
