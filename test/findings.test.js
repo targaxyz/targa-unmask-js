@@ -174,7 +174,7 @@ test("lone surrogates are kept and mapped", () => {
 
 // --- the corpora --------------------------------------------------------------
 
-const corpus = (name) => JSON.parse(readFileSync(new URL(`./${name}`, import.meta.url), "utf8"));
+const corpus = (name) => JSON.parse(readFileSync(new URL(`./data/${name}`, import.meta.url), "utf8"));
 const atLeastMedium = (f) => CONFIDENCES.indexOf(f.confidence) >= CONFIDENCES.indexOf("medium");
 
 function checkShape(text, found) {

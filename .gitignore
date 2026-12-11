@@ -3,3 +3,4 @@ node_modules/
 scripts/rust-dump/target/
 scripts/rust-dump/Cargo.lock
 literals.json
+.DS_Store

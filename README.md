@@ -202,8 +202,8 @@ holds the canonical combining classes (Unicode 16.0.0, from Python's
 `node scripts/build-data.mjs <tag> && python3 scripts/build-ccc.py && npm test`.
 `test/vectors.json` holds answers recorded from the Python package
 (`python scripts/make-vectors.py`); `test/rust.json` holds the Rust crate's
-answers (`scripts/rust-dump`); `test/disguised.json` and `test/innocent.json`
-are the Rust crate's corpora (93.4% of the disguised lines caught, 76.9% at
+answers (`scripts/rust-dump`); `test/data/disguised.json` and `test/data/innocent.json`
+are the shared corpora from [targa-testdata](https://github.com/targaxyz/targa-testdata), the same as the Rust crate replays (93.4% of the disguised lines caught, 76.9% at
 medium or high; no ordinary line above low).
 
 ## License
