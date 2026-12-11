@@ -1,14 +1,23 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "targa-unmask (JavaScript)",
-  "description": "Undo the text tricks that hide words from spam filters in JavaScript and TypeScript: zero-width characters, spaced-out letters, fullwidth and emoji letters, mixed alphabets, leetspeak.",
+  "description": "Undo the text tricks that hide words from spam filters in JavaScript and TypeScript: zero-width characters, spaced-out letters, fullwidth and emoji letters, mixed alphabets, leetspeak, hidden tag text. Reports each disguised word as a finding with its position in the original text.",
   "folders": [],
-  "excludeFolders": ["test", "scripts"],
-  "excludeFiles": ["src/data.js"],
+  "excludeFolders": [
+    "test",
+    "scripts"
+  ],
+  "excludeFiles": [
+    "src/data.js",
+    "src/ccc.js"
+  ],
   "rules": [
-    "Import named functions: `import { contains, tricks, unmask } from \"targa-unmask\"`. The package is ESM only.",
+    "Import named functions: `import { contains, findings, tricks, unmask, unmaskMapped } from \"targa-unmask\"`. The package is ESM only.",
     "To check a message against a word list use contains(text, words); it already tolerates leetspeak, so do not call unmask(text, { leet: true }) first.",
     "unmask() output is for matching only, never for display: it lower-cases and drops accents.",
-    "tricks(text) returns a Set of trick names; treat it as a signal for review, not proof of spam on its own."
+    "tricks(text) returns a Set of trick names; treat it as a signal for review, not proof of spam on its own.",
+    "findings(text) returns targa-finding Finding objects (kind \"disguise\"); act on confidence \"high\" automatically and treat \"low\" as a hint. Use toRust() from targa-finding for the Rust crate's JSON.",
+    "To report a match found in unmasked text at its place in the original, use unmaskMapped(text, options).originalSpan(start, end) with string indices of the unmasked text.",
+    "THOROUGH is the frozen option set findings() uses; pass { ...THOROUGH, lower: false } to change one switch. Option names are camelCase: splitLetters, tags, emojiLetters, leetInContext, strikeThrough."
   ]
 }

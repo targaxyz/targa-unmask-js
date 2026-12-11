@@ -4,12 +4,33 @@
  * Spammers write "ｆｒｅｅ", "f r e e", "fr​ee" (with a zero-width space),
  * "frее" (with Cyrillic "е") or "fr33" so a keyword filter does not see "free".
  * `unmask` turns all of these back into plain text for matching, `contains`
- * looks for words in it, and `tricks` says which tricks were used. The
- * JavaScript port of the Python package `targa-unmask`; both give the same
- * answers.
+ * looks for words in it, and `tricks` says which tricks were used.
+ * `unmaskMapped` maps the unmasked text back to the original and `findings`
+ * lists each disguised word with its place, a confidence and reasons. The
+ * JavaScript port of the Rust crate `targa-unmask`; all give the same answers.
  */
 
-import data from "./data.js";
+import {
+  data,
+  ALNUM,
+  SPACE,
+  ZWJ,
+  ZWNJ,
+  enclosed,
+  foldWord,
+  isAlnum,
+  isAlpha,
+  isIgnorable,
+  isMark,
+  joinerIsLegitimate,
+  latinLetter,
+  lower,
+  scriptOf,
+  unleet,
+} from "./chars.js";
+import { findCells } from "./findings.js";
+import { normalize, trace } from "./mapped.js";
+import { spans } from "targa-finding";
 
 /** Names `tricks` can return. */
 export const TRICKS = Object.freeze(["invisible", "styled", "spaced", "mixed_script", "leet"]);
@@ -17,131 +38,20 @@ export const TRICKS = Object.freeze(["invisible", "styled", "spaced", "mixed_scr
 /** Unicode version of the bundled script and confusables data. */
 export const UNICODE_VERSION = data.unicode;
 
-// --- data ------------------------------------------------------------------
-
-const lazy = (make) => {
-  let value;
-  return () => (value ??= make());
-};
-
-const rangeMap = (packed, value) => {
-  const los = [];
-  const his = [];
-  const values = [];
-  for (const entry of packed.split(",")) {
-    const [span, v] = entry.split(":");
-    const [lo, hi] = span.split("-");
-    los.push(parseInt(lo, 16));
-    his.push(parseInt(hi ?? lo, 16));
-    values.push(value(v));
-  }
-  return (cp) => {
-    let a = 0;
-    let b = los.length - 1;
-    while (a <= b) {
-      const mid = (a + b) >> 1;
-      if (cp < los[mid]) b = mid - 1;
-      else if (cp > his[mid]) a = mid + 1;
-      else return values[mid];
-    }
-    return undefined;
-  };
-};
-
-const charMap = (packed) => {
-  const map = new Map();
-  for (const entry of packed.split(",")) {
-    const [src, dst] = entry.split(":");
-    map.set(String.fromCodePoint(parseInt(src, 16)), String.fromCodePoint(parseInt(dst, 16)));
-  }
-  return map;
-};
-
-const scriptTable = lazy(() => rangeMap(data.scripts, (v) => data.script_names[parseInt(v, 16)]));
-const ignorableTable = lazy(() => rangeMap(data.ignorable, () => true));
-const protos = lazy(() => charMap(data.protos));
-const smallCaps = lazy(() => charMap(data.small_caps));
-
-const scriptOf = (ch) => (ch ? scriptTable()(ch.codePointAt(0)) : undefined) ?? "Unknown";
-const isIgnorable = (ch) => ignorableTable()(ch.codePointAt(0)) === true;
-
-const LOOKALIKE = data.lookalike_scripts;
-const LOOKALIKE_SET = new Set(LOOKALIKE);
-
-// Character classes written to match Python's str methods and re classes.
-const isAlpha = (ch) => /^\p{L}$/u.test(ch); // str.isalpha
-const isMark = (ch) => /^\p{M}$/u.test(ch);
-const ALNUM = "\\p{L}\\p{N}"; // re [^\W_]
-const SPACE = "\\t\\n\\v\\f\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000"; // re \s
-
-const lower = (s) => s.toLowerCase().replaceAll("ς", "σ");
-const isLower = (ch) => ch === ch.toLowerCase();
-
-/** Lower-case letters of any look-alike alphabet that read as one plain Latin letter. */
-const latinLetter = lazy(() => {
-  const out = new Map();
-  for (const [src, proto] of protos()) {
-    const p = proto.toLowerCase();
-    if (p >= "a" && p <= "z" && p.length === 1 && isLower(src)) out.set(src, p);
-  }
-  for (const [src, letter] of smallCaps()) out.set(src, letter);
-  return out;
-});
-
-/** "prototype|script" -> the lower-case letter of that script drawn that way. */
-const byProto = lazy(() => {
-  const pairs = [...protos()];
-  for (const p of new Set(protos().values())) pairs.push([p, p]);
-  pairs.sort((x, y) => x[0].codePointAt(0) - y[0].codePointAt(0));
-  const out = new Map();
-  for (const [src, proto] of pairs) {
-    if (!isLower(src)) continue;
-    const key = `${proto.toLowerCase()}|${scriptOf(src)}`;
-    if (!out.has(key)) out.set(key, src);
-  }
-  return out;
-});
-
 // --- step 1: invisible characters ------------------------------------------
 
-const ZWNJ = "‌";
-const ZWJ = "‍";
-
-// Scripts whose ordinary spelling puts a zero-width (non-)joiner inside words.
-const JOINER_SCRIPTS = new Set([
-  "Arabic", "Syriac", "Thaana", "Nko", "Mongolian", "Devanagari", "Bengali",
-  "Gurmukhi", "Gujarati", "Oriya", "Tamil", "Telugu", "Kannada", "Malayalam",
-  "Sinhala", "Khmer", "Myanmar", "Tibetan",
-]);
-
 const BLANKS = new Map([["⠀", " "]]); // BRAILLE PATTERN BLANK
-
-const isEmoji = (ch) => /^\p{So}$/u.test(ch) || (ch.codePointAt(0) >= 0x1f3fb && ch.codePointAt(0) <= 0x1f3ff);
-
-function baseBefore(chars, i) {
-  let j = i - 1;
-  while (j >= 0 && (isMark(chars[j]) || isIgnorable(chars[j]))) j--;
-  return j >= 0 ? chars[j] : "";
-}
-
-function legitimateJoiner(chars, i) {
-  const prev = baseBefore(chars, i);
-  const next = chars[i + 1] ?? "";
-  if (chars[i] === ZWJ && prev && next && isEmoji(prev) && isEmoji(next)) return true;
-  if (prev && JOINER_SCRIPTS.has(scriptOf(prev))) {
-    return !(isAlpha(next) && !JOINER_SCRIPTS.has(scriptOf(next)));
-  }
-  return false;
-}
 
 function stripInvisible(text) {
   const chars = [...text];
   let out = "";
   let tricked = false;
+  let base = null; // the last character that is neither a mark nor ignorable
   chars.forEach((ch, i) => {
+    if (!isMark(ch) && !isIgnorable(ch)) base = ch;
     if (BLANKS.has(ch)) out += BLANKS.get(ch);
     else if (isIgnorable(ch)) {
-      if ((ch === ZWNJ || ch === ZWJ) && legitimateJoiner(chars, i)) return;
+      if ((ch === ZWNJ || ch === ZWJ) && joinerIsLegitimate(ch, base, chars[i + 1] ?? null)) return;
       const cp = ch.codePointAt(0);
       // Variation selectors only pick an emoji or text form.
       if (!((cp >= 0xfe00 && cp <= 0xfe0f) || (cp >= 0xe0100 && cp <= 0xe01ef))) tricked = true;
@@ -152,24 +62,9 @@ function stripInvisible(text) {
 
 // --- step 2: styled letters ------------------------------------------------
 
-// Enclosed letters that NFKC leaves alone or turns into "(a)".
-const ENCLOSED = [
-  [0x249c, 0x24b5, "a"], // parenthesized small a-z
-  [0x1f110, 0x1f129, "A"], // parenthesized capital A-Z
-  [0x1f150, 0x1f169, "A"], // negative circled A-Z
-  [0x1f170, 0x1f189, "A"], // negative squared A-Z
-];
 const REGIONAL_A = 0x1f1e6; // regional indicator symbols A-Z, used for flags
 const RUN_OF_REGIONAL = /[\u{1F1E6}-\u{1F1FF}]{3,}/gu;
 const NOT_STYLED = new Set(["ª", "º"]); // Spanish and Portuguese ordinals
-
-function enclosed(ch) {
-  const cp = ch.codePointAt(0);
-  for (const [lo, hi, first] of ENCLOSED) {
-    if (cp >= lo && cp <= hi) return String.fromCodePoint(first.codePointAt(0) + cp - lo);
-  }
-  return null;
-}
 
 const isAsciiAlnum = (s) => /^[A-Za-z0-9]$/.test(s);
 
@@ -188,7 +83,7 @@ function plainLetters(text) {
     }
     out += plain;
   }
-  return [out.normalize("NFKC"), tricked];
+  return [normalize(out, "NFKC"), tricked];
 }
 
 /** Small capitals and IPA letters that pass for plain Latin ones: "ᴀ", "ɑ". */
@@ -211,7 +106,7 @@ function stripAccents(text) {
   let base = "";
   let stack = 0;
   let tricked = false;
-  for (const ch of text.normalize("NFD")) {
+  for (const ch of normalize(text, "NFD")) {
     const enclosing = /^\p{Me}$/u.test(ch);
     if (enclosing || /^\p{Mn}$/u.test(ch)) {
       stack++;
@@ -225,7 +120,7 @@ function stripAccents(text) {
     }
     out += ch;
   }
-  return [out.normalize("NFC"), tricked];
+  return [normalize(out, "NFC"), tricked];
 }
 
 // --- step 3: spaced-out letters --------------------------------------------
@@ -248,28 +143,6 @@ function joinSpaced(text) {
 
 const WORD = new RegExp(`[${ALNUM}]+`, "gu");
 
-function foldWord(word) {
-  const counts = new Map();
-  for (const ch of word) {
-    const sc = scriptOf(ch);
-    if (LOOKALIKE_SET.has(sc) && isAlpha(ch)) counts.set(sc, (counts.get(sc) ?? 0) + 1);
-  }
-  if (counts.size < 2) return word;
-  let target = LOOKALIKE[0];
-  for (const sc of LOOKALIKE) if ((counts.get(sc) ?? 0) > (counts.get(target) ?? 0)) target = sc;
-  let out = "";
-  for (let ch of word) {
-    const sc = scriptOf(ch);
-    if (LOOKALIKE_SET.has(sc) && sc !== target && isAlpha(ch)) {
-      const proto = protos().get(ch) ?? ch;
-      const repl = target === "Latin" ? latinLetter().get(ch) : byProto().get(`${proto.toLowerCase()}|${target}`);
-      ch = repl ?? ch;
-    }
-    out += ch;
-  }
-  return out;
-}
-
 function foldMixed(text) {
   const folded = text.replace(WORD, foldWord);
   return [folded, folded !== text];
@@ -277,27 +150,11 @@ function foldMixed(text) {
 
 // --- step 5: leetspeak -----------------------------------------------------
 
-const LEET = new Map(Object.entries({
-  0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t", 8: "b", 9: "g",
-  "@": "a", $: "s", "!": "i", "|": "l", "€": "e",
-}));
-const LEET_SYMBOLS = new Set(["@", "$", "!", "|"]); // punctuation too, so only read inside a word
-const LEET_TOKEN = new RegExp(`(?:[${ALNUM}]|[@$!|€])+`, "gu");
 const LETTER = "\\p{L}\\p{Nl}\\p{No}"; // re [^\W\d_]
 const LEET_INSIDE = new RegExp(`[${LETTER}][013457890@$!|€]+(?=[${LETTER}])`, "u");
 
 // For contains(): what may stand in for each letter.
 const STAND_INS = { a: "4@", b: "8", e: "3€", g: "9", i: "1!|", l: "1|", o: "0", s: "5$", t: "7+" };
-
-function unleet(text) {
-  return text.replace(LEET_TOKEN, (tok) => {
-    const chars = [...tok];
-    if (!chars.some(isAlpha)) return tok;
-    return chars
-      .map((ch, i) => (LEET_SYMBOLS.has(ch) && !(i > 0 && i < chars.length - 1) ? ch : (LEET.get(ch) ?? ch)))
-      .join("");
-  });
-}
 
 // --- public API ------------------------------------------------------------
 
@@ -327,6 +184,38 @@ function steps(text, { accents, lower: lowerCase }) {
 }
 
 /**
+ * The defaults plus every switch that widens coverage: `splitLetters`, `tags`,
+ * `emojiLetters`, `leetInContext` and `strikeThrough`. This is what
+ * `findings` uses; spread it to change one switch: `{ ...THOROUGH, lower: false }`.
+ */
+export const THOROUGH = Object.freeze({
+  leet: false,
+  accents: true,
+  lower: true,
+  splitLetters: true,
+  tags: true,
+  emojiLetters: true,
+  leetInContext: true,
+  strikeThrough: true,
+});
+
+function resolve(options) {
+  const o = options ?? {};
+  return {
+    leet: o.leet ?? false,
+    accents: o.accents ?? true,
+    lower: o.lower ?? true,
+    splitLetters: o.splitLetters ?? false,
+    tags: o.tags ?? false,
+    emojiLetters: o.emojiLetters ?? false,
+    leetInContext: o.leetInContext ?? false,
+    strikeThrough: o.strikeThrough ?? false,
+  };
+}
+
+const isOriginal = (o) => !(o.splitLetters || o.tags || o.emojiLetters || o.leetInContext || o.strikeThrough);
+
+/**
  * Plain text for matching, with the tricks that hide words undone.
  *
  * Invisible characters are removed; fullwidth, mathematical, circled, squared
@@ -339,12 +228,118 @@ function steps(text, { accents, lower: lowerCase }) {
  * With `leet: true` digits and symbols inside words are read as letters
  * ("fr33" -> "free"); off by default because it also changes "covid19".
  * `accents: false` keeps accents; `lower: false` keeps case and skips the
- * alphabet folding. The result is for matching, not for display.
+ * alphabet folding. The switches added in 0.2 (`splitLetters`, `tags`,
+ * `emojiLetters`, `leetInContext`, `strikeThrough`) are off by default; see
+ * the README. The result is for matching, not for display.
  */
-export function unmask(text, { leet = false, accents = true, lower: lowerCase = true } = {}) {
-  let [out] = steps(text, { accents, lower: lowerCase });
-  if (leet) out = unleet(out);
+export function unmask(text, options) {
+  const o = resolve(options);
+  if (!isOriginal(o)) return unmaskMapped(text, o).text;
+  let [out] = steps(text, { accents: o.accents, lower: o.lower });
+  if (o.leet) out = unleet(out);
   return out.replace(SPACES, " ").replace(TRIM, "");
+}
+
+/** The unmasked text with a map back to the original (see `unmaskMapped`). */
+class Unmasked {
+  #original;
+  #at;
+  #from;
+  #to;
+  #spans = null;
+
+  constructor(original, cells) {
+    let text = "";
+    const n = cells.length;
+    this.#at = new Float64Array(n);
+    this.#from = new Float64Array(n);
+    this.#to = new Float64Array(n);
+    cells.forEach((cell, k) => {
+      this.#at[k] = text.length;
+      this.#from[k] = cell.start;
+      this.#to[k] = cell.end;
+      text += cell.c;
+    });
+    this.#original = original;
+    /** The unmasked text: the same string `unmask` returns for the same options. */
+    this.text = text;
+    Object.freeze(this);
+  }
+
+  /**
+   * The span of the original text that `text.slice(start, end)` came from:
+   * from the first original character behind it to the end of the last one,
+   * with whatever was removed between them. Always on character boundaries of
+   * the original; out-of-range input is cut to the text. Never null.
+   */
+  originalSpan(start, end) {
+    const len = this.text.length;
+    const clamp = (v) => {
+      const x = Math.trunc(Number(v));
+      return Number.isNaN(x) || x < 0 ? 0 : Math.min(x, len);
+    };
+    start = clamp(start);
+    end = Math.max(clamp(end), start);
+    const at = this.#at;
+    const n = at.length;
+    // The character `start` is in, and the first one at or after `end`.
+    const point = (pred) => {
+      let lo = 0;
+      let hi = n;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (pred(at[mid])) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    };
+    const first = Math.max(point((a) => a <= start) - 1, 0);
+    const last = point((a) => a < end);
+    let from;
+    let to;
+    if (start === end) {
+      from = to = first < n && start < len ? this.#from[first] : n ? this.#to[n - 1] : 0;
+    } else if (first >= last) {
+      from = to = 0;
+    } else {
+      // Combining marks can change places, so look at every character.
+      from = Infinity;
+      to = -Infinity;
+      for (let k = first; k < last; k++) {
+        from = Math.min(from, this.#from[k]);
+        to = Math.max(to, this.#to[k]);
+      }
+    }
+    this.#spans ??= spans(this.#original);
+    return this.#spans.span(from, to);
+  }
+}
+
+/**
+ * `unmask`, with a map from the unmasked text back to the original.
+ *
+ * Returns `{ text, originalSpan(start, end) }`: `text` is exactly what `unmask`
+ * returns for the same text and options, and `originalSpan` turns string
+ * indices of it into a targa-finding Span of `text` you passed in, so a
+ * match found in the unmasked text can be reported where the person wrote it.
+ */
+export function unmaskMapped(text, options) {
+  return new Unmasked(text, trace(text, resolve(options)).cells);
+}
+
+/**
+ * Every disguised word in `text`: a targa-finding Finding (kind "disguise")
+ * for each, with the trick as its label, the plain word as its value, its
+ * span in `text`, a confidence and reasons. The same as
+ * `findingsWith(text, THOROUGH)`.
+ */
+export function findings(text) {
+  return findCells(text, THOROUGH);
+}
+
+/** `findings` for your own options: what `unmask` undoes with them, word by word. */
+export function findingsWith(text, options) {
+  return findCells(text, resolve(options));
 }
 
 /**
@@ -357,38 +352,57 @@ export function tricks(text) {
   return found;
 }
 
-const escapeClass = (ch) => ch.replace(/[\\\]\[^-]/g, "\\$&");
+/** One character of the unmasked word: itself, a stand-in, or a look-alike letter. */
+const readsAs = (ch, letter) => ch === letter || (STAND_INS[letter] ?? "").includes(ch) || latinLetter().get(ch) === letter;
 
-const lettersFor = lazy(() => {
-  const out = new Map();
-  for (const [src, latin] of latinLetter()) {
-    if (!out.has(latin)) out.set(latin, new Set());
-    out.get(latin).add(src);
-  }
-  return out;
-});
-
-const patterns = new Map();
-
-function pattern(word) {
-  if (patterns.has(word)) return patterns.get(word);
-  const key = unmask(word);
-  let re = null;
-  if (key) {
-    let body = "";
-    for (const ch of key) {
-      if (ch === " ") {
-        body += `[^${ALNUM}]*`;
-        continue;
-      }
-      const options = new Set([ch, ...(STAND_INS[ch] ?? ""), ...(lettersFor().get(ch) ?? [])]);
-      body += `[${[...options].map(escapeClass).join("")}]`;
+/**
+ * Whether the unmasked word `key` occurs in `text` (an array of characters)
+ * as a whole word. A space in the key stands for any run of characters that
+ * are neither letters nor numbers, including none. Follows every way the word
+ * could match at once, so the time is bounded by text length times key
+ * length whatever the input (no regular expression that could backtrack).
+ */
+function isIn(key, text) {
+  const len = key.length;
+  let current = [];
+  let next = [];
+  const seen = new Float64Array(len + 1).fill(-1);
+  const add = (list, stamp, state) => {
+    for (;;) {
+      if (seen[state] === stamp) return;
+      seen[state] = stamp;
+      list.push(state);
+      if (state < len && key[state] === " ") state++;
+      else return;
     }
-    re = new RegExp(`(?<![${ALNUM}])${body}(?![${ALNUM}])`, "u");
+  };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const boundary = !isAlnum(ch);
+    if (i === 0 || !isAlnum(text[i - 1])) add(current, 2 * i, 0);
+    next.length = 0;
+    for (const state of current) {
+      if (state === len) {
+        if (boundary) return true;
+      } else if (key[state] === " ") {
+        if (boundary) add(next, 2 * i + 1, state);
+      } else if (readsAs(ch, key[state])) add(next, 2 * i + 1, state + 1);
+    }
+    [current, next] = [next, current];
   }
-  if (patterns.size > 4096) patterns.clear();
-  patterns.set(word, re);
-  return re;
+  return current.includes(len);
+}
+
+const keys = new Map();
+
+function keyOf(word) {
+  let key = keys.get(word);
+  if (key === undefined) {
+    key = [...unmask(word)];
+    if (keys.size > 4096) keys.clear();
+    keys.set(word, key);
+  }
+  return key;
 }
 
 /**
@@ -400,11 +414,11 @@ function pattern(word) {
  * not a letter. Returns the words found, as you passed them, in your order.
  */
 export function contains(text, words) {
-  const plain = unmask(text);
+  const plain = [...unmask(text)];
   const found = [];
   for (const word of words) {
-    const re = pattern(word);
-    if (re && re.test(plain)) found.push(word);
+    const key = keyOf(word);
+    if (key.length && isIn(key, plain)) found.push(word);
   }
   return found;
 }

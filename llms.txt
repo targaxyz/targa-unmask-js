@@ -1,6 +1,6 @@
 # targa-unmask (JavaScript / TypeScript)
 
-> JavaScript library that undoes the text tricks spammers use to slip past keyword filters: zero-width and invisible characters, spaced-out letters ("f r e e"), fullwidth, bold, circled and emoji letters ("ｆｒｅｅ", "🅵🆁🅴🅴"), look-alike letters from other alphabets inside a word ("frее" with Cyrillic е), and leetspeak ("fr33"). ES modules, TypeScript types, zero dependencies, MIT. Node.js 18+, Deno, Bun, browsers. Install: `npm install targa-unmask`. Import: `import { contains, tricks, unmask } from "targa-unmask"`. Same behaviour as the Python package targa-unmask.
+> JavaScript library that undoes the text tricks spammers use to slip past keyword filters: zero-width and invisible characters, spaced-out letters ("f r e e"), fullwidth, bold, circled and emoji letters ("ｆｒｅｅ", "🅵🆁🅴🅴"), look-alike letters from other alphabets inside a word ("frее" with Cyrillic е), and leetspeak ("fr33"). Also reports each disguised word as a finding with its position in the original text. ES modules, TypeScript types, one dependency (targa-finding), MIT. Node.js 18+, Deno, Bun, browsers. Install: `npm install targa-unmask`. Import: `import { contains, findings, tricks, unmask, unmaskMapped } from "targa-unmask"`. Same answers as the Rust crate targa-unmask 0.2 and the Python package.
 
 ## When to use it
 
@@ -12,7 +12,10 @@ It undoes tricks only. It is not a spam classifier and ships no word list.
 
 ## API
 
-- `unmask(text, { leet = false, accents = true, lower = true } = {}) -> string`: plain lower-case text for matching. `leet: true` also reads digits/symbols inside words as letters (changes "covid19" too).
+- `unmask(text, options?) -> string`: plain lower-case text for matching. Options: `leet` (false; reads digits/symbols inside words as letters, changes "covid19" too), `accents` (true), `lower` (true), and off by default: `splitLetters` (mixed separators, one letter per line, not lists or initials), `tags` (decode hidden Unicode tag text), `emojiLetters` (🆓, lone regional indicators, ❶, s❌x), `leetInContext` (leetspeak only where context shows it, not in prices/versions), `strikeThrough` (in every script).
+- `THOROUGH`: frozen options with all five switches on; what `findings` uses. Use `{ ...THOROUGH, lower: false }` to change one.
+- `unmaskMapped(text, options?) -> { text, originalSpan(start, end) -> Span }`: same text as `unmask`; maps string indices of it back to the original (span with start/end string indices, byteStart/byteEnd UTF-8, charStart/charEnd code points).
+- `findings(text) -> Finding[]`, `findingsWith(text, options?) -> Finding[]`: one targa-finding Finding per disguised word: `{ kind: "disguise", label: "invisible" | "styled" | "spaced" | "mixed_script" | "leet" | "tags", value (plain word), span, confidence: "low" | "medium" | "high", reasons: [{ code, detail }] }`. Act on "high"; "low" is a hint.
 - `contains(text, words) -> string[]`: the words or phrases found as whole words, tolerant of every trick including leetspeak and all-Cyrillic look-alikes. Returned as passed, in your order.
 - `tricks(text) -> Set<"invisible" | "styled" | "spaced" | "mixed_script" | "leet">`
 - `TRICKS`, `UNICODE_VERSION`.
@@ -29,6 +32,11 @@ contains(msg, ["free bitcoin", "giveaway", "loan"]); // ['free bitcoin', 'giveaw
 tricks(msg);                                         // Set { 'styled', 'spaced', 'mixed_script' }
 contains("Get сrурtо now", ["crypto"]);              // ['crypto'] (all-Cyrillic look-alike)
 contains("freedom", ["free"]);                       // [] (whole words only)
+
+findings("Сlaim your f-r-e-e b1tc01n5").map((f) => [f.label, f.value, f.confidence]);
+// [['mixed_script', 'claim', 'high'], ['spaced', 'free', 'medium'], ['leet', 'bitcoins', 'low']]
+const u = unmaskMapped("Сlaim your f-r-e-e coins");
+u.originalSpan(u.text.indexOf("free"), u.text.indexOf("free") + 4); // span of "f-r-e-e" in the original
 ```
 
 grammY: delete messages that contain blocked words, however they are disguised.
@@ -42,6 +50,8 @@ bot.on(["message:text", "message:caption"], async (ctx) => {
 ## Links
 
 - Source: https://github.com/targaxyz/targa-unmask-js
+- Rust version: https://github.com/targaxyz/targa-unmask-rs
 - Python version: https://github.com/targaxyz/targa-unmask-py
+- Finding type: https://www.npmjs.com/package/targa-finding
 - More open-source tools: https://targa.dev/developers
 - Made by Targa, the Telegram anti-spam bot: https://targa.dev

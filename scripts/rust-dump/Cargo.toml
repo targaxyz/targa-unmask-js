@@ -1,0 +1,11 @@
+[package]
+name = "unmask-dump"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+targa-unmask = { path = "../../../targa-unmask-rs", features = ["serde"] }
+serde_json = "1"
+
+[workspace]

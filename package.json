@@ -1,7 +1,7 @@
 {
   "name": "targa-unmask",
-  "version": "0.1.0",
-  "description": "Undo the text tricks that hide words from spam filters: zero-width characters, spaced-out letters, fullwidth and emoji letters, mixed alphabets, leetspeak. Zero dependencies.",
+  "version": "0.2.0",
+  "description": "Undo the text tricks that hide words from spam filters: zero-width characters, spaced-out letters, fullwidth and emoji letters, mixed alphabets, leetspeak. Findings with positions in the original text.",
   "keywords": ["spam", "anti-spam", "spam-filter", "obfuscation", "zero-width", "homoglyph", "leetspeak", "unicode", "normalization", "moderation", "telegram", "grammy", "telegraf", "profanity-filter"],
   "homepage": "https://targa.dev/developers",
   "repository": {
@@ -25,8 +25,11 @@
   "engines": {
     "node": ">=18"
   },
+  "dependencies": {
+    "targa-finding": "^0.1.0"
+  },
   "scripts": {
     "test": "node --test",
-    "build:data": "node scripts/build-data.mjs"
+    "build:data": "node scripts/build-data.mjs && python3 scripts/build-ccc.py"
   }
 }
