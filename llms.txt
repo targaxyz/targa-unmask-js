@@ -42,6 +42,6 @@ bot.on(["message:text", "message:caption"], async (ctx) => {
 ## Links
 
 - Source: https://github.com/targaxyz/targa-unmask-js
-- Python version: https://github.com/targaxyz/targa-unmask
+- Python version: https://github.com/targaxyz/targa-unmask-py
 - More open-source tools: https://targa.dev/developers
 - Made by Targa, the Telegram anti-spam bot: https://targa.dev
